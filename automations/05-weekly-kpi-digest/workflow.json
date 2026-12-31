@@ -1,0 +1,264 @@
+{
+  "name": "05 Weekly KPI Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly KPI digest\n\nRuns Mondays at 09:00 in the n8n instance timezone.\n\n1. Add Google Sheets, OpenAI, and Slack credentials.\n2. Replace `YOUR_GOOGLE_SHEET_ID`.\n3. Sheet name: KPIs. Columns: week, metric, value, previous_value, unit.\n4. Use Manual Test before you activate the schedule.",
+        "width": 460,
+        "height": 300
+      },
+      "id": "f1412708-6cb6-590b-9e70-8f0f5a15ff14",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "d365e045-8ce3-51bd-a942-ff4de57746cd",
+      "name": "Monday 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -480,
+        60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "862bf9bb-9043-5ba2-b999-a1ada35efaac",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "KPIs"
+        },
+        "options": {}
+      },
+      "id": "6ad244ac-f5f4-5cb9-9ee1-032aa18ee8c2",
+      "name": "Read KPIs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -200,
+        140
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input.all().map((item) => item.json);\nif (!rows.length) {\n  throw new Error('No KPI rows found');\n}\nconst lines = rows.map((row) => {\n  const metric = row.metric || row.Metric;\n  const value = row.value || row.Value;\n  const previous = row.previous_value || row.previous || '';\n  const unit = row.unit || '';\n  const week = row.week || '';\n  return `${week} | ${metric}: ${value}${unit} (previous ${previous}${unit})`;\n});\nreturn [{ json: { row_count: rows.length, table: lines.join('\\n') } }];"
+      },
+      "id": "aad4c924-81d8-5874-93a3-acf2f0019b0b",
+      "name": "Build Table",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        60,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Write a short weekly KPI digest in plain English. Return JSON only with keys: headline (one sentence), summary (3-5 sentences), watchouts (array of short strings), wins (array of short strings). Use only the numbers provided. No hype."
+            },
+            {
+              "role": "user",
+              "content": "=KPI table:\\n{{ $json.table }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "34e46708-ff46-5686-a10d-8df1dc13bf6e",
+      "name": "Write Digest",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        320,
+        140
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const incoming = $input.item.json;\nlet content = incoming.message?.content ?? incoming.choices?.[0]?.message?.content ?? incoming;\n\nif (typeof content === 'string') {\n  let cleaned = content.trim();\n  if (cleaned.startsWith('```')) {\n    cleaned = cleaned.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```$/, '').trim();\n  }\n  content = JSON.parse(cleaned);\n}\n\nif (content && typeof content === 'object' && content.content && typeof content.content === 'object') {\n  content = content.content;\n}\nconst watchouts = (content.watchouts || []).map((w) => `\u2022 ${w}`).join('\\n') || '\u2022 none';\nconst wins = (content.wins || []).map((w) => `\u2022 ${w}`).join('\\n') || '\u2022 none';\nconst slack_text = `*${content.headline || 'Weekly KPI digest'}*\\n${content.summary || ''}\\n\\n*Wins*\\n${wins}\\n\\n*Watchouts*\\n${watchouts}`;\nreturn { json: { ...content, slack_text } };\n"
+      },
+      "id": "a40c6314-ee0f-50e1-8ea6-02fd5c199887",
+      "name": "Parse Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#automations"
+        },
+        "messageType": "text",
+        "text": "={{ $json.slack_text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c7c3dc25-1c61-560f-846d-6166cf5f5b3c",
+      "name": "Post Digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        140
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_SLACK_CREDENTIAL_ID",
+          "name": "Slack"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Monday 9am": {
+      "main": [
+        [
+          {
+            "node": "Read KPIs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Read KPIs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read KPIs": {
+      "main": [
+        [
+          {
+            "node": "Build Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Table": {
+      "main": [
+        [
+          {
+            "node": "Write Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Digest": {
+      "main": [
+        [
+          {
+            "node": "Parse Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Digest": {
+      "main": [
+        [
+          {
+            "node": "Post Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,273 @@
+{
+  "name": "02 Meeting Notes to Action Items",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Meeting notes to action items\n\n1. Add OpenAI, Slack, and Gmail credentials.\n2. Set the recap recipient in Parse Actions.\n3. POST transcript text, or run Manual Test.\n\nThe workflow never invents owners. If a date is missing, it stays blank.",
+        "width": 440,
+        "height": 280
+      },
+      "id": "d6267f90-6d55-54a3-83ae-47647dedc34b",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meeting-notes",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "078ba3be-b2aa-52e0-984b-4d8f06100da2",
+      "name": "Notes Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        80
+      ],
+      "webhookId": "ec547ccf-aea4-5b5d-940e-247545a905eb"
+    },
+    {
+      "parameters": {},
+      "id": "088acebe-eb59-501b-9644-d2c735fe730d",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"title\": \"Weekly ops sync\",\n  \"transcript\": \"Weekly ops sync, 12 March.\\nPresent: Riley Chen, Sam Ortiz, Priya Shah.\\nDecision: ship the support triage draft flow this Friday, drafts only, no auto-send.\\nSam will connect Gmail by Wednesday.\\nPriya will write the Slack recap template by Thursday.\\nOpen question: do we keep a human review step for billing emails? Riley will decide by Monday.\\nNext meeting: 19 March.\",\n  \"recap_to\": \"you@example.com\"\n}",
+        "options": {}
+      },
+      "id": "19fd0e50-a200-5c6f-92c7-5ea063de7378",
+      "name": "Sample Transcript",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -240,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body && typeof $json.body === 'object' ? $json.body : $json;\nconst transcript = String(body.transcript || body.text || body.notes || '').trim();\nif (!transcript) {\n  throw new Error('Send transcript, text, or notes');\n}\nreturn {\n  json: {\n    title: String(body.title || 'Meeting notes').trim(),\n    transcript,\n    recap_to: String(body.recap_to || 'you@example.com').trim(),\n  },\n};"
+      },
+      "id": "74c015fb-e092-53c0-b4a3-350cb37d59a4",
+      "name": "Normalize Notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Extract meeting outcomes. Return JSON only with keys: summary (2-3 sentences), decisions (array of strings), action_items (array of {task, owner, due}), open_questions (array of strings). Use empty string when owner or due date is missing. Do not invent people or dates."
+            },
+            {
+              "role": "user",
+              "content": "=Title: {{ $json.title }}\\n\\nTranscript:\\n{{ $json.transcript }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "eb7a9dce-56a0-5965-8de4-41c4426a6d90",
+      "name": "Extract Actions",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        260,
+        160
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const incoming = $input.item.json;\nlet content = incoming.message?.content ?? incoming.choices?.[0]?.message?.content ?? incoming;\n\nif (typeof content === 'string') {\n  let cleaned = content.trim();\n  if (cleaned.startsWith('```')) {\n    cleaned = cleaned.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```$/, '').trim();\n  }\n  content = JSON.parse(cleaned);\n}\n\nif (content && typeof content === 'object' && content.content && typeof content.content === 'object') {\n  content = content.content;\n}\nconst src = $('Normalize Notes').item.json;\nconst actions = Array.isArray(content.action_items) ? content.action_items : [];\nconst lines = actions.map((item, i) => {\n  const owner = item.owner || 'unassigned';\n  const due = item.due || 'no date';\n  return `${i + 1}. ${item.task} (${owner}, ${due})`;\n});\nconst recap = [\n  src.title,\n  '',\n  content.summary || '',\n  '',\n  'Decisions:',\n  ...((content.decisions || []).map((d) => `- ${d}`)),\n  '',\n  'Action items:',\n  ...(lines.length ? lines : ['- none']),\n  '',\n  'Open questions:',\n  ...(((content.open_questions || []).map((q) => `- ${q}`)) || ['- none']),\n].join('\\n');\nreturn {\n  json: {\n    ...src,\n    ...content,\n    slack_text: `*${src.title}*\\n${content.summary || ''}\\n\\n*Actions*\\n${lines.join('\\n') || 'None'}`,\n    recap_subject: `Recap: ${src.title}`,\n    recap_body: recap,\n  },\n};\n"
+      },
+      "id": "b96c6bab-7c9d-519c-9006-72c8b64ac589",
+      "name": "Parse Actions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#automations"
+        },
+        "messageType": "text",
+        "text": "={{ $json.slack_text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "7495fa22-63d4-5f1d-a889-6f6dee442ef6",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        80
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_SLACK_CREDENTIAL_ID",
+          "name": "Slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Parse Actions').item.json.recap_to }}",
+        "subject": "={{ $('Parse Actions').item.json.recap_subject }}",
+        "emailType": "text",
+        "message": "={{ $('Parse Actions').item.json.recap_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0d52aadb-5822-5a37-b5fc-6cf0eff1b5f1",
+      "name": "Email Recap",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        780,
+        240
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Notes Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Sample Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Transcript": {
+      "main": [
+        [
+          {
+            "node": "Normalize Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Notes": {
+      "main": [
+        [
+          {
+            "node": "Extract Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Actions": {
+      "main": [
+        [
+          {
+            "node": "Parse Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Actions": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

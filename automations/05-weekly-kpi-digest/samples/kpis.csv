@@ -1,0 +1,6 @@
+week,metric,value,previous_value,unit
+2026-03-09,inbound_leads,18,11,
+2026-03-09,qualified_leads,7,4,
+2026-03-09,support_tickets,42,39,
+2026-03-09,median_first_reply_hours,3.5,5.0,h
+2026-03-09,weekly_active_users,126,119,

@@ -1,0 +1,7 @@
+{
+  "id": "sample-message-1",
+  "threadId": "sample-thread-1",
+  "from": "Alex Rivera <alex.rivera@example.com>",
+  "subject": "Invoice looks wrong",
+  "text": "Hi, invoice 1842 shows 12 seats but we only have 9 active users. Can you check before Friday? Thanks, Alex"
+}

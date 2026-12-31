@@ -1,0 +1,15 @@
+{
+  "summary": "The team agreed to ship a drafts-only support triage flow this Friday. Gmail setup and the Slack recap template are the remaining prep work.",
+  "decisions": [
+    "Ship the support triage draft flow this Friday",
+    "Drafts only, no auto-send"
+  ],
+  "action_items": [
+    {"task": "Connect Gmail", "owner": "Sam Ortiz", "due": "Wednesday"},
+    {"task": "Write the Slack recap template", "owner": "Priya Shah", "due": "Thursday"},
+    {"task": "Decide whether billing emails keep a human review step", "owner": "Riley Chen", "due": "Monday"}
+  ],
+  "open_questions": [
+    "Do we keep a human review step for billing emails?"
+  ]
+}

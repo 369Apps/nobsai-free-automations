@@ -1,0 +1,150 @@
+{
+  "name": "04 Ask Your Docs",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Ask your docs\n\nThis n8n workflow calls the local Python bot.\n\n1. Start the bot: `python automations/04-ask-your-docs/server.py`\n2. Default URL is http://127.0.0.1:8787/chat\n3. POST `{ \"question\": \"...\" }` to the webhook, or run Manual Test.\n\nKeep the Python server running while this workflow is active.",
+        "width": 460,
+        "height": 300
+      },
+      "id": "225b0336-23a6-505c-a628-93567f03459d",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ask-docs",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "b86af8e7-0b47-599c-b588-343f0ce09133",
+      "name": "Ask Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        80
+      ],
+      "webhookId": "b48c15e7-633a-5567-9d07-7db554c1bedc"
+    },
+    {
+      "parameters": {},
+      "id": "de00d6ee-423b-5e2d-8eaf-32d1ea83c2fa",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"question\": \"How do I reset a workspace password?\"\n}",
+        "options": {}
+      },
+      "id": "7c3fae6d-968b-5de7-bf4e-6d9bc9a1a475",
+      "name": "Sample Question",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -240,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body && typeof $json.body === 'object' ? $json.body : $json;\nconst question = String(body.question || body.q || body.chatInput || '').trim();\nif (!question) {\n  throw new Error('Send a question');\n}\nreturn { json: { question } };"
+      },
+      "id": "db447ab1-b230-5336-8add-02cbe6949140",
+      "name": "Normalize Question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ question: $json.question }) }}",
+        "options": {}
+      },
+      "id": "c9b68748-e143-5bf8-a928-52fa71b9618f",
+      "name": "Ask Local Bot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "Ask Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Sample Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Question": {
+      "main": [
+        [
+          {
+            "node": "Normalize Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Question": {
+      "main": [
+        [
+          {
+            "node": "Ask Local Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

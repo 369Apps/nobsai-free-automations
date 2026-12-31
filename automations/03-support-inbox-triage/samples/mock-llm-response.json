@@ -1,0 +1,8 @@
+{
+  "category": "billing",
+  "priority": "urgent",
+  "sentiment": "neutral",
+  "needs_human": true,
+  "summary": "Customer says invoice 1842 billed 12 seats while only 9 users are active, and asked for a check before Friday.",
+  "draft_reply": "Hi Alex,\n\nThanks for flagging invoice 1842. I am checking the seat count against the 9 active users on your account and will follow up with what I find.\n\nBest,\nSupport"
+}

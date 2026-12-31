@@ -1,0 +1,287 @@
+{
+  "name": "01 Inbound Lead Qualifier",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Inbound lead qualifier\n\n1. Add OpenAI, Google Sheets, and Slack credentials.\n2. Replace `YOUR_GOOGLE_SHEET_ID`.\n3. Point Slack at your channel.\n4. POST the sample JSON to the webhook, or run the Manual Trigger.\n\nSheet columns: name, email, company, role, budget, timeline, message, source, score, fit, summary, next_step.",
+        "width": 460,
+        "height": 320
+      },
+      "id": "43a19d05-4392-5ec8-a88b-cf7e8bb64f0c",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-qualifier",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "3bdd4cda-d08c-513c-a21e-f50c87fa8eda",
+      "name": "Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        80
+      ],
+      "webhookId": "201dea34-c980-57e1-8d53-ed65732bc16d"
+    },
+    {
+      "parameters": {},
+      "id": "be1ddb9b-ef39-5ceb-878f-005d45731b2d",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"name\": \"Jordan Hale\",\n  \"email\": \"jordan.hale@example.com\",\n  \"company\": \"Northline Studio\",\n  \"role\": \"Operations lead\",\n  \"budget\": \"8-12k\",\n  \"timeline\": \"this quarter\",\n  \"message\": \"We need a support inbox triage flow and a weekly KPI digest. Team of 12. Can start in March.\",\n  \"source\": \"website-form\"\n}",
+        "options": {}
+      },
+      "id": "7bc2446f-c02c-5ed5-ba03-0341027ff548",
+      "name": "Sample Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -240,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body && typeof $json.body === 'object' ? $json.body : $json;\nconst lead = {\n  name: String(body.name || '').trim(),\n  email: String(body.email || '').trim(),\n  company: String(body.company || '').trim(),\n  role: String(body.role || '').trim(),\n  budget: String(body.budget || '').trim(),\n  timeline: String(body.timeline || '').trim(),\n  message: String(body.message || body.notes || '').trim(),\n  source: String(body.source || 'webhook').trim(),\n};\nif (!lead.email || !lead.message) {\n  throw new Error('Lead needs at least email and message');\n}\nreturn { json: lead };"
+      },
+      "id": "76937d3f-36db-52b5-9fdc-b4a359a3a8f9",
+      "name": "Normalize Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You qualify inbound leads for a small AI automation studio. Return JSON only with keys: score (0-100 integer), fit (hot|warm|cold), summary (one sentence), next_step (one sentence), reasons (array of short strings). Score higher when budget, timeline, and a concrete problem are present. Do not invent facts."
+            },
+            {
+              "role": "user",
+              "content": "=Name: {{ $json.name }}\\nEmail: {{ $json.email }}\\nCompany: {{ $json.company }}\\nRole: {{ $json.role }}\\nBudget: {{ $json.budget }}\\nTimeline: {{ $json.timeline }}\\nMessage: {{ $json.message }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "c25a023b-fb66-5b24-a9b0-1545c78a7744",
+      "name": "Score Lead",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        260,
+        160
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const incoming = $input.item.json;\nlet content = incoming.message?.content ?? incoming.choices?.[0]?.message?.content ?? incoming;\n\nif (typeof content === 'string') {\n  let cleaned = content.trim();\n  if (cleaned.startsWith('```')) {\n    cleaned = cleaned.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```$/, '').trim();\n  }\n  content = JSON.parse(cleaned);\n}\n\nif (content && typeof content === 'object' && content.content && typeof content.content === 'object') {\n  content = content.content;\n}\nconst lead = $('Normalize Lead').item.json;\nreturn { json: { ...lead, ...content, score: Number(content.score || 0) } };"
+      },
+      "id": "d425ac24-db63-5069-979a-75ca39d38e79",
+      "name": "Parse Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "2d6c5b7a-003b-59d4-b2ce-d53318d7fe84",
+      "name": "Save to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        780,
+        160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#automations"
+        },
+        "messageType": "text",
+        "text": "=*New lead:* {{ $('Parse Score').item.json.name }} ({{ $('Parse Score').item.json.company }})\\n*Score:* {{ $('Parse Score').item.json.score }} \u00b7 {{ $('Parse Score').item.json.fit }}\\n{{ $('Parse Score').item.json.summary }}\\n*Next:* {{ $('Parse Score').item.json.next_step }}\\n{{ $('Parse Score').item.json.email }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "3056d2b3-69d3-5637-b091-c54fcb7e0534",
+      "name": "Alert Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        160
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_SLACK_CREDENTIAL_ID",
+          "name": "Slack"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Sample Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead": {
+      "main": [
+        [
+          {
+            "node": "Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Lead": {
+      "main": [
+        [
+          {
+            "node": "Parse Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Score": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Alert Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

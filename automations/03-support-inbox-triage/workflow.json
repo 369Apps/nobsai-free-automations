@@ -1,0 +1,249 @@
+{
+  "name": "03 Support Inbox Triage",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Support inbox triage\n\nThis workflow drafts replies. It never sends them.\n\n1. Add Gmail and OpenAI credentials.\n2. Run Manual Test first with the sample email.\n3. Turn on the Gmail Trigger only after drafts look right.",
+        "width": 460,
+        "height": 280
+      },
+      "id": "e472d618-9b83-5a05-97eb-3894556d014b",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "id": "dbbcc998-3749-57d7-aa12-7438ea8083da",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -500,
+        40
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail"
+        }
+      },
+      "webhookId": "fde7f206-be3d-5680-9fe0-acfe40d4038e"
+    },
+    {
+      "parameters": {},
+      "id": "840ed749-0de1-5893-abc7-f1063bb45f92",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"id\": \"sample-message-1\",\n  \"threadId\": \"sample-thread-1\",\n  \"from\": \"Alex Rivera <alex.rivera@example.com>\",\n  \"subject\": \"Invoice looks wrong\",\n  \"text\": \"Hi, invoice 1842 shows 12 seats but we only have 9 active users. Can you check before Friday? Thanks, Alex\"\n}",
+        "options": {}
+      },
+      "id": "29063a5f-59af-508a-b517-ea3ab63c412f",
+      "name": "Sample Email",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -260,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const from = $json.from?.text || $json.from || $json.From || '';\nconst subject = $json.subject || $json.Subject || '(no subject)';\nconst text = $json.text || $json.snippet || $json.textPlain || $json.body || '';\nconst threadId = $json.threadId || $json.thread_id || '';\nconst messageId = $json.id || $json.messageId || '';\nif (!String(text).trim()) {\n  throw new Error('Email body is empty');\n}\nreturn {\n  json: {\n    from: String(from),\n    subject: String(subject),\n    text: String(text),\n    threadId: String(threadId),\n    messageId: String(messageId),\n  },\n};"
+      },
+      "id": "4857dbab-12c8-50b4-b69f-918ac7c356e6",
+      "name": "Normalize Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You triage support email. Return JSON only with keys: category (billing|bug|how_to|account|other), priority (urgent|normal|low), sentiment (frustrated|neutral|positive), needs_human (boolean), summary (one sentence), draft_reply (plain text, helpful, no promises about refunds or timelines you cannot keep). Never claim the reply was sent."
+            },
+            {
+              "role": "user",
+              "content": "=From: {{ $json.from }}\\nSubject: {{ $json.subject }}\\n\\n{{ $json.text }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "6d14f329-5ded-5897-997c-7451e9adfc77",
+      "name": "Triage Email",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        260,
+        140
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const incoming = $input.item.json;\nlet content = incoming.message?.content ?? incoming.choices?.[0]?.message?.content ?? incoming;\n\nif (typeof content === 'string') {\n  let cleaned = content.trim();\n  if (cleaned.startsWith('```')) {\n    cleaned = cleaned.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```$/, '').trim();\n  }\n  content = JSON.parse(cleaned);\n}\n\nif (content && typeof content === 'object' && content.content && typeof content.content === 'object') {\n  content = content.content;\n}\nconst email = $('Normalize Email').item.json;\nconst replyTo = (email.from.match(/<([^>]+)>/) || [null, email.from])[1];\nreturn {\n  json: {\n    ...email,\n    ...content,\n    reply_to: replyTo,\n    draft_subject: email.subject.toLowerCase().startsWith('re:') ? email.subject : `Re: ${email.subject}`,\n  },\n};\n"
+      },
+      "id": "44684b76-bc9b-51d7-9b97-a51608cb22d9",
+      "name": "Parse Triage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $('Parse Triage').item.json.draft_subject }}",
+        "emailType": "text",
+        "message": "={{ $('Parse Triage').item.json.draft_reply }}",
+        "options": {
+          "sendTo": "={{ $('Parse Triage').item.json.reply_to }}",
+          "threadId": "={{ $('Parse Triage').item.json.threadId }}"
+        }
+      },
+      "id": "56c34d4f-ab46-5980-9135-f57fdbc9459d",
+      "name": "Create Draft Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        780,
+        140
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Sample Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Email": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Email": {
+      "main": [
+        [
+          {
+            "node": "Triage Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Email": {
+      "main": [
+        [
+          {
+            "node": "Parse Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Triage": {
+      "main": [
+        [
+          {
+            "node": "Create Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

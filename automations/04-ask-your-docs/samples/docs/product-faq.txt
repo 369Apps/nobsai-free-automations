@@ -1,0 +1,7 @@
+Product FAQ
+
+The weekly digest posts on Monday morning in the instance timezone.
+
+Support drafts are created in Gmail and are never sent automatically.
+
+The docs bot answers only from files in the docs folder. If a topic is missing, add a markdown file and ask again.
