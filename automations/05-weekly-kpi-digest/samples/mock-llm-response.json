@@ -1,0 +1,11 @@
+{
+  "headline": "Lead volume rose this week, and first replies got faster.",
+  "summary": "Inbound leads went from 11 to 18, and qualified leads went from 4 to 7. Support tickets ticked up from 39 to 42. Median first reply time improved from 5.0 hours to 3.5 hours. Weekly active users rose from 119 to 126.",
+  "wins": [
+    "Qualified leads increased",
+    "First reply time dropped"
+  ],
+  "watchouts": [
+    "Support tickets rose slightly"
+  ]
+}

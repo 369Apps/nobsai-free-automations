@@ -1,0 +1,7 @@
+{
+  "id": "sample-message-2",
+  "threadId": "sample-thread-2",
+  "from": "Morgan Lee <morgan.lee@example.com>",
+  "subject": "Where do I download last month's report?",
+  "text": "Hi team, I cannot find the February usage report. Is it under Billing or Reports? Thanks."
+}

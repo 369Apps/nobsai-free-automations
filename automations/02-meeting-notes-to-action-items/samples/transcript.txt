@@ -1,0 +1,7 @@
+Weekly ops sync, 12 March.
+Present: Riley Chen, Sam Ortiz, Priya Shah.
+Decision: ship the support triage draft flow this Friday, drafts only, no auto-send.
+Sam will connect Gmail by Wednesday.
+Priya will write the Slack recap template by Thursday.
+Open question: do we keep a human review step for billing emails? Riley will decide by Monday.
+Next meeting: 19 March.

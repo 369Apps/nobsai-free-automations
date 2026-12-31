@@ -1,0 +1,5 @@
+{
+  "title": "Weekly ops sync",
+  "recap_to": "you@example.com",
+  "transcript": "Weekly ops sync, 12 March.\nPresent: Riley Chen, Sam Ortiz, Priya Shah.\nDecision: ship the support triage draft flow this Friday, drafts only, no auto-send.\nSam will connect Gmail by Wednesday.\nPriya will write the Slack recap template by Thursday.\nOpen question: do we keep a human review step for billing emails? Riley will decide by Monday.\nNext meeting: 19 March."
+}
